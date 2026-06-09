@@ -14,10 +14,13 @@ const PORT = process.env.PORT || 3000;
 app.use(helmet({
     contentSecurityPolicy: {
         directives: {
+            // All assets are now self-hosted (Tailwind compiled locally, GSAP/Lenis in
+            // /vendor, fonts in /fonts), so the policy can be locked down to same-origin.
+            // No external CDNs and no 'unsafe-eval' (only the old Tailwind JIT needed it).
             defaultSrc: ["'self'"],
-            scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://cdn.tailwindcss.com", "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net"],
-            styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-            fontSrc: ["'self'", "https://fonts.gstatic.com"],
+            scriptSrc: ["'self'", "'unsafe-inline'"],
+            styleSrc: ["'self'", "'unsafe-inline'"],
+            fontSrc: ["'self'"],
             imgSrc: ["'self'", "data:"],
             connectSrc: ["'self'"]
         }

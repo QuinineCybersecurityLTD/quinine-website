@@ -10,36 +10,58 @@ Single-page marketing website for **Quinine Cybersecurity Ltd.** — an AI secur
 |-------|-----------|
 | Backend | Node.js + Express 5 (`server.js`) |
 | Frontend | Vanilla HTML/CSS/JS in `public/index.html` |
-| CSS framework | Tailwind CSS via CDN (inline `tailwind.config`) |
-| Animations | GSAP 3.12.2 + ScrollTrigger + Lenis 1.0.29 (all CDN) |
+| CSS framework | Tailwind CSS **pre-compiled** to `public/styles.css` (config in `tailwind.config.js`) — self-hosted, no CDN |
+| Animations | GSAP 3.12.2 + ScrollTrigger + Lenis 1.0.29 — **self-hosted** in `public/vendor/` (pinned) |
 | Database | SQLite3 — stores contact form leads |
-| Fonts | Plus Jakarta Sans, Syne (now mapped to Arial in Tailwind), JetBrains Mono |
+| Fonts | Plus Jakarta Sans + JetBrains Mono — **self-hosted** woff2 in `public/fonts/` (`public/fonts.css`); `font-syne` maps to Arial |
+
+> **Why self-hosted, not CDN?** A previous CDN-based build broke for real visitors: ad-blockers, Brave Shields, and corporate security proxies blocked `cdn.tailwindcss.com` (→ page rendered as unstyled text) and `cdnjs`/`jsdelivr` (→ animations + custom cursor died). All third-party assets are now bundled and served same-origin so the site renders fully regardless of the visitor's browser/extensions/network. Do not reintroduce runtime CDNs.
 
 ## File Structure
 
 ```
 Qunine Website/
 ├── server.js              # Express backend — serves static files + /api/contact
-├── package.json           # 3 deps: express, cors, sqlite3
+├── package.json           # runtime deps + tailwindcss (devDependency) + build scripts
+├── tailwind.config.js     # Tailwind theme (colors/fonts) + content scan + safelist
+├── build/
+│   ├── tailwind.input.css # @tailwind directives — input for the CSS build
+│   └── fetch-fonts.js     # downloads Google Fonts → public/fonts/ + public/fonts.css
 ├── database.sqlite        # Lead submissions (auto-created on first run)
 ├── CLAUDE.md              # This file
 ├── public/
-│   ├── index.html         # PRIMARY website (1200+ lines) — edit this
-│   └── Website.html       # Older alternate design — do not modify
+│   ├── index.html         # PRIMARY website — edit this
+│   ├── privacy.html       # Privacy policy page
+│   ├── Website.html       # Older alternate design — do not modify
+│   ├── styles.css         # COMPILED Tailwind (generated — do not hand-edit)
+│   ├── fonts.css          # @font-face for self-hosted fonts (generated)
+│   ├── fonts/             # self-hosted woff2 files (generated)
+│   └── vendor/            # self-hosted GSAP, ScrollTrigger, Lenis (pinned)
 ```
 
 ## How to Run Locally
 
 ```bash
-node server.js
-# Visit http://localhost:3000
+node server.js          # or: npm start  — serves public/ at http://localhost:3000
 ```
 
-No build step. No npm scripts needed. The server serves `public/` as static files.
+No build step is needed to **run** the server. A build is only needed to **regenerate**
+the compiled assets after changing markup/classes, fonts, or the Tailwind theme:
+
+```bash
+npm run build:css       # recompile public/styles.css after editing classes in HTML
+npm run build:fonts     # re-download self-hosted fonts (rarely needed)
+npm run build           # both
+```
+
+**Important:** Tailwind classes only work if they were present in `index.html`/`privacy.html`
+when `build:css` last ran (the output is purged). After adding new utility classes — or
+classes added at runtime via JS — re-run `npm run build:css` (add JS-only classes to the
+`safelist` in `tailwind.config.js`).
 
 ## Design System
 
-### Colors (defined in Tailwind config, `index.html` lines 17–24)
+### Colors (defined in `tailwind.config.js` → `theme.extend.colors`)
 
 | Name | Hex | Usage |
 |------|-----|-------|
@@ -113,26 +135,30 @@ No build step. No npm scripts needed. The server serves `public/` as static file
 
 ## Rules — Do Not Break
 
-1. **No CDN version bumps** — GSAP 3.12.2 and Lenis 1.0.29 are pinned; bumping versions can break animations
-2. **No npm build step** — the site uses CDN Tailwind; do not introduce PostCSS/Vite/webpack
-3. **Keep all GSAP animations** — they are core to the brand; do not strip or simplify
+1. **No version bumps for vendored libs** — GSAP 3.12.2 and Lenis 1.0.29 are pinned in `public/vendor/`; bumping can break animations. Re-download the same version with `build/` if a file is ever lost.
+2. **Self-host everything — no runtime CDNs** — Tailwind is pre-compiled to `public/styles.css`; GSAP/Lenis live in `public/vendor/`; fonts in `public/fonts/`. Do **not** reintroduce `cdn.tailwindcss.com`, `cdnjs`, `jsdelivr`, or Google Fonts `<link>`s — they get blocked by ad-blockers/Brave/corporate proxies and break the site. (A build step exists, but only to regenerate these static files — never at server runtime; do not add Vite/webpack.)
+3. **Keep all GSAP animations** — they are core to the brand; do not strip or simplify. But keep them progressively enhanced: content must stay visible if GSAP fails (see `revealStatic()` + the library guard in `index.html`).
 4. **Keep corporate email validation** — the backend intentionally rejects free email providers
-5. **Tailwind config is inline** — all custom colors/fonts live in the `<script>` block at lines 13–33; add extensions there, not in a separate config file
-6. **New CSS goes in the `<style>` block** (lines 35–346) — do not create separate CSS files
+5. **Tailwind theme lives in `tailwind.config.js`** — add custom colors/fonts there, then run `npm run build:css`. Classes added at runtime via JS must go in the config `safelist` or they get purged.
+6. **New CSS goes in the `<style>` block** of `index.html` — do not hand-edit the generated `public/styles.css` (it is overwritten by the build); do not create new separate CSS files.
+7. **Keep the CSP locked to `'self'`** — `server.js` allows no external origins and no `'unsafe-eval'`. If you add an asset, self-host it rather than widening the policy.
+8. **Custom cursor must never leave the visitor without a cursor** — the native cursor is only hidden via `html.cursor-active`, which JS adds only after the dot is confirmed working.
 
 ## Publishing Checklist
 
 Before deploying to production:
 
-- [ ] Add `"start": "node server.js"` to `package.json` scripts
+- [x] `"start": "node server.js"` script — done
 - [ ] Set `PORT` environment variable (default is 3000)
-- [ ] Set CORS `origin` in `server.js` to the production domain (currently `'*'`)
+- [x] CORS restricted to the production domain in `server.js` — done (`allowedOrigins`)
 - [ ] Replace SQLite with PostgreSQL or managed DB for production scale
-- [ ] Add rate limiting to `/api/contact` (e.g. `express-rate-limit`)
-- [ ] Set `X-Frame-Options`, `Content-Security-Policy`, and other security headers
-- [ ] Minify `index.html` or serve with gzip compression
-- [ ] Verify Google Fonts load (Plus Jakarta Sans, JetBrains Mono are still used for body/mono)
+- [x] Rate limiting on `/api/contact` — done (`express-rate-limit`, 5 / 15 min)
+- [x] Security headers (`helmet`) + CSP locked to `'self'` — done
+- [x] Gzip compression — done (`compression`)
+- [x] **Run `npm run build:css` before deploying** so `public/styles.css` reflects the latest markup, and commit `public/styles.css`, `public/fonts/`, `public/fonts.css`, `public/vendor/`
+- [ ] Verify the **self-hosted** fonts load offline (no Google Fonts request should appear in DevTools → Network)
+- [ ] Sanity-check in Brave with Shields UP and an ad-blocker (uBlock) enabled — the site must render fully styled
 - [ ] Test form submission end-to-end with a corporate email
 - [ ] Test on mobile viewport (375px) — hamburger menu, stacked grid, reduced orb sizes
-- [ ] Test with `prefers-reduced-motion` — all animations should be disabled
+- [ ] Test with `prefers-reduced-motion` — animations disabled **and all content still visible**
 - [ ] Back up `database.sqlite` before deploying

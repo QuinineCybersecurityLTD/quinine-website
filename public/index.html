@@ -163,38 +163,18 @@
   ]
 }
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://cdn.tailwindcss.com">
-<link rel="preconnect" href="https://cdnjs.cloudflare.com">
-<link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/studio-freight/lenis@1.0.29/bundled/lenis.min.js"></script>
-<script>
-tailwind.config = {
-  theme: {
-    extend: {
-      colors: {
-        navy: '#0A2463',
-        deepnavy: '#061439',
-        electric: '#2E6FF2',
-        glow: '#4A8BFF',
-        offwhite: '#F7F8FA',
-        cream: '#FAFBFE',
-        slate: '#202834'
-      },
-      fontFamily: {
-        syne: ['Arial', 'sans-serif'],
-        jakarta: ['Plus Jakarta Sans', 'sans-serif'],
-        mono: ['JetBrains Mono', 'monospace']
-      }
-    }
-  }
-}
-</script>
+<!-- Self-hosted styles & fonts. No third-party CDN, so the site renders fully even
+     behind ad-blockers, Brave Shields, or corporate security proxies. Tailwind is
+     pre-compiled to /styles.css via `npm run build:css` (see tailwind.config.js). -->
+<link rel="preload" href="/fonts/plus-jakarta-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/styles.css">
+
+<!-- Self-hosted GSAP 3.12.2 + ScrollTrigger and Lenis 1.0.29 (pinned versions).
+     Loaded synchronously here so they are ready before the inline script at page end. -->
+<script src="/vendor/gsap.min.js"></script>
+<script src="/vendor/ScrollTrigger.min.js"></script>
+<script src="/vendor/lenis.min.js"></script>
 <style>
   /* ── Base ── */
   *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
@@ -230,23 +210,34 @@ tailwind.config = {
     text-transform: uppercase;
   }
 
-  /* ── Custom Cursor (Fixed Overlap) ── */
+  /* ── Custom Cursor (resilient) ──
+     The native cursor is hidden ONLY after JS confirms the custom dot is running
+     (html.cursor-active). If GSAP fails to load, or this is a touch device, the
+     normal cursor stays — the visitor is never left with no cursor at all.
+     mix-blend-mode keeps the dot visible on both light and dark sections. */
   @media (hover: hover) {
-    body, a, button, input, select, textarea, .hoverable { 
-      cursor: none !important; /* Hide default cursor entirely */
+    html.cursor-active,
+    html.cursor-active a,
+    html.cursor-active button,
+    html.cursor-active input,
+    html.cursor-active select,
+    html.cursor-active textarea,
+    html.cursor-active .hoverable {
+      cursor: none;
     }
     .cursor-dot {
-      position: fixed; top: 0; left: 0; width: 6px; height: 6px;
-      background: #0A2463; border-radius: 50%;
-      pointer-events: none; z-index: 9999;
+      position: fixed; top: 0; left: 0; width: 8px; height: 8px;
+      background: #fff; border-radius: 50%;
+      mix-blend-mode: difference;
+      pointer-events: none; z-index: 9999; opacity: 0;
       transform: translate(-50%, -50%);
-      transition: width 0.25s cubic-bezier(0.16,1,0.3,1), height 0.25s cubic-bezier(0.16,1,0.3,1), background 0.25s, border 0.25s;
+      transition: width 0.25s cubic-bezier(0.16,1,0.3,1), height 0.25s cubic-bezier(0.16,1,0.3,1), opacity 0.2s ease, border 0.25s, background 0.25s;
     }
+    html.cursor-active .cursor-dot.visible { opacity: 1; }
     .cursor-dot.hovering {
       width: 44px; height: 44px;
-      background: rgba(46,111,242,0.05);
-      border: 1px solid rgba(46,111,242,0.4);
-      backdrop-filter: blur(2px);
+      background: transparent;
+      border: 1.5px solid #fff;
     }
   }
   @media (hover: none) { .cursor-dot { display: none !important; } }
@@ -1096,12 +1087,38 @@ tailwind.config = {
 (function() {
   'use strict';
 
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (prefersReducedMotion) {
-    document.getElementById('preloader').style.display = 'none';
+  // Reveal everything that starts hidden for animation, so the site is fully usable
+  // even when animations are skipped or the libraries are unavailable. Without this,
+  // reduced-motion users (and anyone whose GSAP failed to load) would see a blank page
+  // because hero/section content is set to opacity:0 inline until GSAP reveals it.
+  function revealStatic() {
+    const pl = document.getElementById('preloader');
+    if (pl) pl.style.display = 'none';
     document.querySelectorAll('.word').forEach(w => { w.style.transform = 'translateY(0)'; w.style.opacity = '1'; });
+    document.querySelectorAll('[style*="opacity"]').forEach(el => {
+      if (el.id === 'preloader') return;
+      el.style.opacity = '1';
+      el.style.transform = 'none';
+    });
+  }
+
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Degrade gracefully: if the visitor prefers reduced motion, or GSAP/Lenis failed
+  // to load (blocked, offline), show the full static site instead of a stuck preloader.
+  if (prefersReducedMotion ||
+      typeof gsap === 'undefined' ||
+      typeof Lenis === 'undefined' ||
+      typeof ScrollTrigger === 'undefined') {
+    revealStatic();
     return;
   }
+
+  // Safety net: never let the preloader trap the page if an animation stalls.
+  setTimeout(() => {
+    const pl = document.getElementById('preloader');
+    if (pl && pl.style.display !== 'none') revealStatic();
+  }, 6000);
 
   gsap.registerPlugin(ScrollTrigger);
 
@@ -1168,17 +1185,25 @@ tailwind.config = {
   // CUSTOM CURSOR
   if (!isTouchDevice) {
     const cursorDot = document.getElementById('cursorDot');
-    const xTo = gsap.quickTo(cursorDot, 'left', { duration: 0.1, ease: 'power4.out' });
-    const yTo = gsap.quickTo(cursorDot, 'top', { duration: 0.1, ease: 'power4.out' });
+    if (cursorDot) {
+      // Only now do we hide the native cursor — the replacement is confirmed present.
+      document.documentElement.classList.add('cursor-active');
+      const xTo = gsap.quickTo(cursorDot, 'left', { duration: 0.1, ease: 'power4.out' });
+      const yTo = gsap.quickTo(cursorDot, 'top', { duration: 0.1, ease: 'power4.out' });
 
-    window.addEventListener('mousemove', (e) => {
-      xTo(e.clientX); yTo(e.clientY);
-    });
+      window.addEventListener('mousemove', (e) => {
+        cursorDot.classList.add('visible');
+        xTo(e.clientX); yTo(e.clientY);
+      });
+      // Keep the dot in sync as the pointer leaves/enters the viewport.
+      document.addEventListener('mouseleave', () => cursorDot.classList.remove('visible'));
+      document.addEventListener('mouseenter', () => cursorDot.classList.add('visible'));
 
-    document.querySelectorAll('.hoverable, a, button, input, select, .service-card, .framework-row').forEach(el => {
-      el.addEventListener('mouseenter', () => cursorDot.classList.add('hovering'));
-      el.addEventListener('mouseleave', () => cursorDot.classList.remove('hovering'));
-    });
+      document.querySelectorAll('.hoverable, a, button, input, select, .service-card, .framework-row').forEach(el => {
+        el.addEventListener('mouseenter', () => cursorDot.classList.add('hovering'));
+        el.addEventListener('mouseleave', () => cursorDot.classList.remove('hovering'));
+      });
+    }
 
     document.querySelectorAll('[data-magnetic]').forEach(el => {
       el.addEventListener('mousemove', (e) => {
